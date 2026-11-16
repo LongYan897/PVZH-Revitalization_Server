@@ -104,4 +104,8 @@ public class GameHub : Hub
     {
         await _matchService.LeaveQueue(UserId);
     }
+    public async Task<FMMessages> GetFriendMessages(GetFMRequest request)
+    {
+        return await _playerService.GetFMMessages(UserId,request);
+    } 
 }

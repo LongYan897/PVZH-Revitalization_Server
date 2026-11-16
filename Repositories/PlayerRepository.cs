@@ -22,6 +22,8 @@ public interface IPlayerRepository
     Task<int> GetRankPersonally(string playerId, int mode);
     Task<bool> AreFriends(string player1Id,string player2Id);
     Task<bool> HasSentFriendRequest(string requesterId,string friendId);
+    Task StorageMessage(string fromId, string toId, string message);
+    Task<List<MessageData>> GetMessages(string player1Id, string player2Id);
 }
 public class PlayerRepository : IPlayerRepository
 {
@@ -144,9 +146,19 @@ public class PlayerRepository : IPlayerRepository
             p1.DisplayName as Player1Name,
             p2.DisplayName as Player2Name
             from relationship r
-            inner join players p1 on p.PlayerID = r.Player1
-            inner join players p2 on p.PlayerID = r.Player2
-            where r.Player1 = @playerId or r.Player2 = @playerId
+            inner join players p1 on p1.PlayerID = r.Player1
+            inner join players p2 on p2.PlayerID = r.Player2
+            where r.Player1 = @playerId
+            union all
+            select
+            r.Player1 as Player1Id,
+            r.Player2 as Player2Id,
+            p1.DisplayName as Player1Name,
+            p2.DisplayName as Player2Name
+            from relationship r
+            inner join players p1 on p1.PlayerID = r.Player1
+            inner join players p2 on p2.PlayerID = r.Player2
+            where r.Player2 = @playerId
             """,
             new {playerId}
             );
@@ -196,9 +208,16 @@ public class PlayerRepository : IPlayerRepository
             """
             select
             count(1)
+            from
+            (
+            select *
             from relationship
-            where (Player1 = @player1Id and Player2 = @player2Id) 
-            or (Player1 = @player2Id and Player2 = @player1Id)
+            where Player1 = @player1Id and Player2 = @player2Id
+            union all
+            select *
+            from relationship
+            where Player1 = @player2Id and Player2 = @player1Id
+            ) as Temp
             """,
             new {player1Id,player2Id }
             ) > 0;
@@ -215,5 +234,82 @@ public class PlayerRepository : IPlayerRepository
             """,
             new {requesterId,friendId}
             ) > 0;
+    }
+    public async Task StorageMessage(string fromId, string toId, string message)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        await conn.OpenAsync();
+
+        await using var transaction = await conn.BeginTransactionAsync();
+
+        try
+        {
+            await conn.ExecuteAsync(
+                "INSERT INTO messages (FromId, ToId, Content) VALUES (@fromId, @toId, @message)",
+                new { fromId, toId, message },
+                transaction);
+
+            var NotToDelete = await conn.QueryAsync<long>(
+                """
+            SELECT Id FROM (
+                SELECT Id, CreatedAt FROM messages 
+                WHERE FromId = @fromId AND ToId = @toId
+                UNION ALL
+                SELECT Id, CreatedAt FROM messages 
+                WHERE FromId = @toId AND ToId = @fromId
+            ) AS CombinedMessages
+            ORDER BY CreatedAt DESC
+            LIMIT 50
+            """,
+                new { fromId, toId },
+                transaction);
+
+            if (NotToDelete.Count() >= 50)
+            {
+                await conn.ExecuteAsync(
+                    "DELETE FROM messages WHERE Id Not IN @ids",
+                    new { ids = NotToDelete },
+                    transaction);
+            }
+
+            await transaction.CommitAsync();
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            Console.WriteLine($"存储消息失败: {ex.Message}");
+            throw;
+        }
+    }
+    public async Task<List<MessageData>> GetMessages(string player1Id, string player2Id)
+    {        
+        using var conn = _db.CreateMySqlConnection();
+        var messageDatas = await conn.QueryAsync<MessageData>(
+            """
+            select
+            `from`.DisplayName as FromName,
+            `to`.DisplayName as ToName,
+            ms.Content as Message,
+            ms.CreatedAt
+            from
+            messages as ms
+            inner join players `from` on `from`.PlayerID = ms.FromID
+            inner join players `to` on `to`.PlayerID = ms.ToID
+            where ms.FromID = @player1Id and ms.ToID = @player2Id
+            union all
+            select
+            `from`.DisplayName as FromName,
+            `to`.DisplayName as ToName,
+            ms.Content as Message,
+            ms.CreatedAt
+            from
+            messages as ms
+            inner join players `from` on `from`.PlayerID = ms.FromID
+            inner join players `to` on `to`.PlayerID = ms.ToID
+            where ms.FromID = @player2Id and ms.ToID = @player1Id
+            """,
+            new {player1Id,player2Id }
+            );
+        return messageDatas.ToList();
     }
 }

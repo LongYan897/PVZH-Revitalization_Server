@@ -18,6 +18,7 @@ public interface IPlayerService
     Task<FRProcessMessage> ProcessFRMessage(string playerId, ApproveFRRequest request);
     Task<RankMessage> GetRank(string playerId, RankRequest request);
     Task<FriendMessage> SendMessage(string playerId, FriendMessageRequest request);
+    Task<FMMessages> GetFMMessages(string playerId, GetFMRequest request);
 }
 public class PlayerService : IPlayerService
 {
@@ -191,6 +192,29 @@ public class PlayerService : IPlayerService
             return new FriendMessage() { Code = PlayerCode.PlayerNotExisted , FriendId = null };
         if (!await _repository.AreFriends(playerId, friend.PlayerID))
             return new FriendMessage() { Code = PlayerCode.PlayerNotExisted, FriendId = friend.PlayerID };
+        await _repository.StorageMessage(playerId,friend.PlayerID,request.Message);
         return new FriendMessage() { Code = PlayerCode.Success, FriendId = friend.PlayerID };
+    }
+    public async Task<FMMessages> GetFMMessages(string playerId, GetFMRequest request)
+    {
+        var friend = await _repository.GetPlayerByNameAsync(request.FriendName);
+        if (friend == null || friend.PlayerID == playerId || !await _repository.AreFriends(playerId,friend.PlayerID))
+        {
+            return new FMMessages() { Code = PlayerCode.PlayerNotExisted, Messages = new List<FMMessage>() };
+        }
+        var mds = await _repository.GetMessages(playerId, friend.PlayerID);
+        var FMMs = new List<FMMessage>();
+        foreach (MessageData md in mds)
+        {
+            FMMs.Add(
+                new FMMessage() { 
+                    Content = md.Message,
+                    FromName = md.FromName,
+                    ToName = md.ToName,
+                    CreatedAt = md.CreatedAt
+                }
+                );
+        }
+        return new FMMessages() { Code = PlayerCode.Success, Messages = FMMs };
     }
 }
