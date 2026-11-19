@@ -7,6 +7,11 @@ using System.Security.Claims;
 
 namespace PVZH_Server.Hubs;
 
+/// <summary>
+/// <br>玩家实现非战斗操作的主体类</br>
+/// <br>必须携带服务端发放的token访问</br>
+/// <br>token有效期为30天，30天后需要重新登录获取token</br>
+/// </summary>
 [Authorize]
 public class GameHub : Hub
 {
@@ -19,6 +24,11 @@ public class GameHub : Hub
     }
     private string UserId => Context.UserIdentifier ?? "";
     private string UserName => Context.User?.FindFirst(ClaimTypes.Name)?.Value ?? "未知玩家";
+    /// <summary>
+    /// 发送好友请求
+    /// </summary>
+    /// <param name="request">请求体</param>
+    /// <returns></returns>
     public async Task<FriendRMessage> SendFriendRequest(FriendRequest request)
     {
         Console.WriteLine($"正在发送请求 {request.FriendName}");
@@ -27,11 +37,20 @@ public class GameHub : Hub
         return new FriendRMessage()
         { Code = message.Code, FriendId = null };
     }
+    /// <summary>
+    /// 获取所有待处理的好友请求
+    /// </summary>
+    /// <returns></returns>
     public async Task<CheckFRMessages> GetFriendRequest()
     {
         Console.WriteLine($"正在获取好友请求，请求者{UserName}");
         return await _playerService.CheckFriendRequest(UserId);
     }
+    /// <summary>
+    /// 处理一个好友请求
+    /// </summary>
+    /// <param name="request">请求体</param>
+    /// <returns></returns>
     public async Task<FRProcessMessage> ApproveFriendRequest(ApproveFRRequest request)
     {
         Console.WriteLine($"正在处理请求，请求对象{request.FriendName}, 请求者{UserName}");
@@ -47,15 +66,30 @@ public class GameHub : Hub
             RequestResult = frpm.RequestResult
         };
     }
+    /// <summary>
+    /// 获取玩家所有的好友关系
+    /// </summary>
+    /// <returns></returns>
     public async Task<RelationMessages> GetRelation() {
         Console.WriteLine($"玩家{UserName}请求查看关系");
         return await _playerService.GetRelationAsync(UserId); 
     } 
+    /// <summary>
+    /// <br>获取段位内容</br>
+    /// <br>当查询排行榜时只会查对应页数的信息，限制为50人/页</br>
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns></returns>
     public async Task<RankMessage> GetRank(RankRequest request)
     {
         Console.WriteLine($"玩家{UserName}请求查看排行榜");
         return await _playerService.GetRank(UserId, request);
     }
+    /// <summary>
+    /// 向好友发送消息
+    /// </summary>
+    /// <param name="request">请求体</param>
+    /// <returns></returns>
     public async Task<FriendMessage> SendMessage(FriendMessageRequest request)
     {
         Console.WriteLine($"玩家{UserName}请求发送消息给{request.FriendName}");
@@ -68,6 +102,11 @@ public class GameHub : Hub
         return new FriendMessage()
         { Code = result.Code, FriendId = null };
     }
+    /// <summary>
+    /// 加入匹配
+    /// </summary>
+    /// <param name="request">请求体</param>
+    /// <returns></returns>
     public async Task JoinMatch(MatchRequest request)
     {
         try
@@ -100,10 +139,20 @@ public class GameHub : Hub
             Console.WriteLine($"玩家{UserName}请求加入匹配时发生异常: {ex.Message}");
         }
     }
+    /// <summary>
+    /// 离开匹配
+    /// </summary>
+    /// <returns></returns>
     public async Task LeaveMatch()
     {
         await _matchService.LeaveQueue(UserId);
     }
+    /// <summary>
+    /// <br>获取好友发送的信息</br>
+    /// <br>每个好友关系保留50条信息</br>
+    /// </summary>
+    /// <param name="request">请求体</param>
+    /// <returns></returns>
     public async Task<FMMessages> GetFriendMessages(GetFMRequest request)
     {
         return await _playerService.GetFMMessages(UserId,request);

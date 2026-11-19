@@ -18,6 +18,11 @@ public class GameController : ControllerBase
     {
         _playerService = playerService;
     }
+    /// <summary>
+    /// 注册玩家
+    /// </summary>
+    /// <param name="request">注册请求体</param>
+    /// <returns></returns>
     [AllowAnonymous]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] DTOs.RegisterRequest request)
@@ -33,12 +38,21 @@ public class GameController : ControllerBase
             );
         return Ok(await _playerService.Register(request));
     }
+    /// <summary>
+    /// 登录玩家
+    /// </summary>
+    /// <param name="request">登录请求体</param>
+    /// <returns></returns>
     [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] DTOs.LoginRequest request)
     {
         return Ok(await _playerService.LoginByName(request));
     }
+    /// <summary>
+    /// 获得玩家基础信息，只有名字和玩家拥有的钻石
+    /// </summary>
+    /// <returns></returns>
     [Authorize]
     [HttpGet("get/profile")]
     public async Task<IActionResult> GetProfile()
