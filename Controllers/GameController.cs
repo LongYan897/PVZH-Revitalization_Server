@@ -9,6 +9,10 @@ using System.Security.Claims;
 
 namespace PVZH_Server.Controllers;
 
+/// <summary>
+/// <br>客户端初级api请求处理类</br>
+/// <br>操作有限，登录后请用 GameHub </br>
+/// </summary>
 [ApiController]
 [Route("api/[controller]")]
 public class GameController : ControllerBase
@@ -36,7 +40,8 @@ public class GameController : ControllerBase
                     Token = null
                 }
             );
-        return Ok(await _playerService.Register(request));
+        var ip = HttpContext.Connection.RemoteIpAddress;
+        return Ok(await _playerService.Register(request,ip?.MapToIPv4().ToString()??""));
     }
     /// <summary>
     /// 登录玩家

@@ -18,9 +18,11 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<MySqlDb>();
 builder.Services.AddScoped<IPlayerRepository, PlayerRepository>();
 builder.Services.AddScoped<IPlayerService, PlayerService>();
+builder.Services.AddScoped<IBanService,BanService>();
 builder.Services.AddSingleton<IMatchService, MatchService>();
 builder.Services.AddSingleton<IBattleService, BattleService>();
 builder.Services.AddHostedService<MatchManager>();
+builder.Services.AddHostedService<CheaterCleaner>();
 
 var jwtKey = builder.Configuration["Jwt:Key"];
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -37,6 +39,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey!))
         };
     });
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.ListenAnyIP(80);
+    options.ListenLocalhost(5001);
+});
 
 var app = builder.Build();
 

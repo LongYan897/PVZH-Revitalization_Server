@@ -5,4 +5,5 @@ public class Player
     public required string DisplayName;
     public required string Password;
     public required int Diamond;
+    public required string IP;
 }

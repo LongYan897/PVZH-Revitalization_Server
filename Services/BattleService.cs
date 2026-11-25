@@ -1,18 +1,19 @@
-﻿using PVZH_Server.Models;
+﻿using Microsoft.AspNetCore.SignalR;
+using PVZH_Server.Models;
 using System.Collections.Concurrent;
 
 namespace PVZH_Server.Services;
 public interface IBattleService
 {
-    Task AddRoom(string roomId, string player1Id, string player2Id, PlayerInfo player1, PlayerInfo player2);
+    Task AddRoom(string roomId, string player1Id, string player2Id, MatchInfo player1, MatchInfo player2);
     Task RemoveRoom(string roomId);
-    Task<string> GetRoom(string playerId);
+    Task<Room?> GetRoom(string playerId);
 }
 public class BattleService : IBattleService
 {
     private readonly List<Room> _rooms
         = new List<Room>();
-    public Task AddRoom(string roomId, string player1Id, string player2Id, PlayerInfo player1, PlayerInfo player2)
+    public Task AddRoom(string roomId, string player1Id, string player2Id, MatchInfo player1, MatchInfo player2)
     {
         _rooms.Add(new Room()
         {
@@ -23,10 +24,10 @@ public class BattleService : IBattleService
         return Task.CompletedTask;
     }
 
-    public Task<string> GetRoom(string playerId)
+    public Task<Room?> GetRoom(string playerId)
     {
         var room = _rooms.FirstOrDefault(r => r.player2.Id == playerId || r.player1.Id == playerId);
-        return Task.FromResult<string>(room?.Id ?? string.Empty);
+        return Task.FromResult<Room?>(room??null);
     }
 
     public Task RemoveRoom(string roomId)

@@ -5,24 +5,24 @@ using System.Collections.Concurrent;
 namespace PVZH_Server.Services;
 public interface IMatchService
 {
-    Task JoinQueue(int mode, PlayerInfo playerInfo, string playerId);
+    Task JoinQueue(int mode, MatchInfo playerInfo, string playerId);
     Task LeaveQueue(string playerId);
-    Task<(string? player1Id,string? player2Id,PlayerInfo? player1,PlayerInfo? player2)> TryMatch();
+    Task<(string? player1Id,string? player2Id,MatchInfo? player1,MatchInfo? player2)> TryMatch();
     Task<bool> IsInQueue(string playerId);
     
 }
 public class MatchService : IMatchService
 {
-    private readonly ConcurrentDictionary<string, (int Mode, PlayerInfo Info)> _matchQueue 
-        = new ConcurrentDictionary<string, (int Mode, PlayerInfo info)>();
+    private readonly ConcurrentDictionary<string, (int Mode, MatchInfo Info)> _matchQueue 
+        = new ConcurrentDictionary<string, (int Mode, MatchInfo info)>();
     
     public Task<bool> IsInQueue(string playerId)
     {
         return Task.FromResult(_matchQueue.ContainsKey(playerId));
     }
-    public Task JoinQueue(int mode, PlayerInfo playerInfo, string playerId)
+    public Task JoinQueue(int mode, MatchInfo playerInfo, string playerId)
     {
-        _matchQueue[playerId] = (mode,playerInfo);
+        _matchQueue[playerId] = (mode, playerInfo);
         return Task.CompletedTask;
     }
     public Task LeaveQueue(string playerId)
@@ -30,9 +30,9 @@ public class MatchService : IMatchService
         _matchQueue.TryRemove(playerId, out _);
         return Task.CompletedTask;
     }
-    public Task<(string? player1Id, string? player2Id, PlayerInfo? player1, PlayerInfo? player2)> TryMatch()
+    public Task<(string? player1Id, string? player2Id, MatchInfo? player1, MatchInfo? player2)> TryMatch()
     {
-        if (_matchQueue.Count < 2) return Task.FromResult<(string? player1Id, string? player2Id, PlayerInfo? player1, PlayerInfo? player2)>
+        if (_matchQueue.Count < 2) return Task.FromResult<(string? player1Id, string? player2Id, MatchInfo? player1, MatchInfo? player2)>
                 ((null, null,null,null));
         var queue = _matchQueue.ToList();
         for (int i = 0; i < queue.Count; i++)
@@ -44,11 +44,12 @@ public class MatchService : IMatchService
                 var player2 = queue[j];
 
                 if (player1.Value.Mode == player2.Value.Mode &&
-                    Math.Abs(player1.Value.Info.Score - player2.Value.Info.Score) <= 5)
+                    Math.Abs(player1.Value.Info.Score - player2.Value.Info.Score) <= 5 &&
+                    player1.Value.Info.Camp != player2.Value.Info.Camp)
                 {
                     if (_matchQueue.TryRemove(player1.Key, out _) && _matchQueue.TryRemove(player2.Key, out _))
                     {
-                        return Task.FromResult<(string? player1Id, string? player2Id, PlayerInfo? player1, PlayerInfo? player2)>
+                        return Task.FromResult<(string? player1Id, string? player2Id, MatchInfo? player1, MatchInfo? player2)>
                             ((player1.Key,
                             player2.Key,
                             player1.Value.Info,
@@ -61,7 +62,7 @@ public class MatchService : IMatchService
                 }
             }
         }
-        return Task.FromResult<(string? player1Id, string? player2Id, PlayerInfo? player1, PlayerInfo? player2)>
+        return Task.FromResult<(string? player1Id, string? player2Id, MatchInfo? player1, MatchInfo? player2)>
             ((null, null, null, null));
     }
 }

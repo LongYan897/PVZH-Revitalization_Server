@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using PVZH_Server.DTOs;
+using PVZH_Server.Models;
 using PVZH_Server.Services;
 using System.Security.Claims;
 
@@ -17,10 +18,12 @@ public class GameHub : Hub
 {
     private readonly IPlayerService _playerService;
     private readonly IMatchService _matchService;
-    public GameHub(IPlayerService playerService, IMatchService matchService)
+    private readonly IBattleService _battleService;
+    public GameHub(IPlayerService playerService, IMatchService matchService,IBattleService battleService)
     {
         _playerService = playerService;
         _matchService = matchService;
+        _battleService = battleService;
     }
     private string UserId => Context.UserIdentifier ?? "";
     private string UserName => Context.User?.FindFirst(ClaimTypes.Name)?.Value ?? "未知玩家";
@@ -116,6 +119,11 @@ public class GameHub : Hub
             {
                 await _matchService.LeaveQueue(UserId);
             }
+            if (await _battleService.GetRoom(UserId) != null)
+            {
+                Console.WriteLine($"{UserName} 已经加入对局");
+                return;
+            }
             var rank = await _playerService.GetRank(UserId,
                 new RankRequest()
                 {
@@ -125,11 +133,12 @@ public class GameHub : Hub
                 });
             await _matchService.JoinQueue(
                 (int)request.Mode,
-                new Models.PlayerInfo()
+                new Models.MatchInfo()
                 {
                     DisplayName = UserName,
                     Score = rank.Score.TryGetValue(UserId, out var score) ? score : 0,
-                    ConnectionId = Context.ConnectionId
+                    ConnectionId = Context.ConnectionId,
+                    Camp = request.Camp
                 }
                 , UserId);
             Console.WriteLine($"请求处理完毕，加入队列？：{await _matchService.IsInQueue(UserId)}");
@@ -150,11 +159,42 @@ public class GameHub : Hub
     /// <summary>
     /// <br>获取好友发送的信息</br>
     /// <br>每个好友关系保留50条信息</br>
+    /// <br>注意：获取的消息创建时间是UTC时间，请转时区</br>
     /// </summary>
     /// <param name="request">请求体</param>
     /// <returns></returns>
     public async Task<FMMessages> GetFriendMessages(GetFMRequest request)
     {
         return await _playerService.GetFMMessages(UserId,request);
-    } 
+    }
+    /// <summary>
+    /// 玩家在房间内时请求操作
+    /// </summary>
+    /// <param name="request">请求体</param>
+    /// <returns></returns>
+    public async Task SubmitAction(ActionRequest request)
+    {
+
+    }
+    /// <summary>
+    /// 玩家退出游戏时运行
+    /// </summary>
+    /// <param name="exception">错误</param>
+    /// <returns></returns>
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        Console.WriteLine($"{UserName} 断线");
+        await _matchService.LeaveQueue(UserId);
+        Room? room = await _battleService.GetRoom(UserId);
+        if (room != null)
+        {
+            await _battleService.RemoveRoom(room.Id);
+            var opponent = room.GetOpponent(UserId);
+            if (opponent.Id != null)
+            {
+                await Clients.Client(opponent.Info.ConnectionId).SendAsync("OpponentDisconnected");
+            }
+        }
+        await base.OnDisconnectedAsync(exception);
+    }
 }

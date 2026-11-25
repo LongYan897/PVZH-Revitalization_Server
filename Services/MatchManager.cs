@@ -29,7 +29,7 @@ public class MatchManager : BackgroundService
                     match.player1Id != null &&
                     match.player2Id != null)
                 {
-                    _logger.LogInformation($"发现比赛: {match.player1.DisplayName} vs {match.player2.DisplayName}");
+                    _logger.LogInformation($"发现比赛: {match.player1.Camp} {match.player1.DisplayName} vs {match.player2.Camp} {match.player2.DisplayName}");
                     var roomId = Guid.NewGuid().ToString();
                     await _battleService.AddRoom(roomId, match.player1Id, match.player2Id, match.player1, match.player2);
                     await _hubContext.Groups.AddToGroupAsync(match.player1.ConnectionId, roomId);

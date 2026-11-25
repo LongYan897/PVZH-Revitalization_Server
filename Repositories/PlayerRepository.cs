@@ -11,7 +11,7 @@ public interface IPlayerRepository
 {
     Task<Player?> GetPlayerByIdAsync(string playerId);
     Task<Player?> GetPlayerByNameAsync(string DisplayName);
-    Task AddPlayer(string playerName, string password, string playerId);
+    Task AddPlayer(string playerName, string password, string playerId,string ipAddress);
     Task SendFriendRequest(string senderId, string recipientId);
     Task<List<FriendRequestData>> GetFriendRequest(string playerId);
     Task DeleteFriendRequest(string senderId, string recipientId);
@@ -24,6 +24,11 @@ public interface IPlayerRepository
     Task<bool> HasSentFriendRequest(string requesterId,string friendId);
     Task StorageMessage(string fromId, string toId, string message);
     Task<List<MessageData>> GetMessages(string player1Id, string player2Id);
+    Task<bool> IsCheaterByName(string playerId);
+    Task<bool> IsCheaterByIP(string ipAddress);
+    Task BanPlayer(string playerId, string playerName, int time);
+    Task RemoveOutTimeCheaters();
+    Task UnbanPlayer(string playerName);
 }
 public class PlayerRepository : IPlayerRepository
 {
@@ -48,7 +53,8 @@ public class PlayerRepository : IPlayerRepository
                 DisplayName = reader.GetString("DisplayName"),
                 Password = reader.GetString("Password"),
                 PlayerID = reader.GetString("PlayerID"),
-                Diamond = reader.GetInt32("Diamond")
+                Diamond = reader.GetInt32("Diamond"),
+                IP = reader.GetString("IP")
             };
             return player;
         }
@@ -70,21 +76,23 @@ public class PlayerRepository : IPlayerRepository
                 DisplayName = reader.GetString("DisplayName"),
                 Password = reader.GetString("Password"),
                 PlayerID = reader.GetString("PlayerID"),
-                Diamond = reader.GetInt32("Diamond")
+                Diamond = reader.GetInt32("Diamond"),
+                IP = reader.GetString("IP")
             };
             return player;
         }
         return null;
     }
-    public async Task AddPlayer(string playerName,string password,string playerId)
+    public async Task AddPlayer(string playerName,string password,string playerId,string ipAddress)
     {
         await using var conn = _db.CreateMySqlConnection();
         await conn.OpenAsync();
-        string sql = "insert into players (DisplayName,Password,PlayerID) value (@playerName,@password,@playerId)";
+        string sql = "insert into players (DisplayName,Password,PlayerID,IP) value (@playerName,@password,@playerId,@ipAddress)";
         await using var cmd = new MySqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("@playerName",playerName);
         cmd.Parameters.AddWithValue("@password", password);
         cmd.Parameters.AddWithValue("@playerId", playerId);
+        cmd.Parameters.AddWithValue("@ipAddress",ipAddress);
         await cmd.ExecuteNonQueryAsync();
     }
     public async Task SendFriendRequest(string senderId,string recipientId)
@@ -245,7 +253,7 @@ public class PlayerRepository : IPlayerRepository
         try
         {
             await conn.ExecuteAsync(
-                "INSERT INTO messages (FromId, ToId, Content) VALUES (@fromId, @toId, @message)",
+                "INSERT INTO messages (FromId, ToId, CreatedAt, Content) VALUES (@fromId, @toId, utc_timestamp(), @message)",
                 new { fromId, toId, message },
                 transaction);
 
@@ -267,8 +275,13 @@ public class PlayerRepository : IPlayerRepository
             if (NotToDelete.Count() >= 50)
             {
                 await conn.ExecuteAsync(
-                    "DELETE FROM messages WHERE Id Not IN @ids",
-                    new { ids = NotToDelete },
+                    """
+                    delete from messages
+                    where Id not in @ids
+                      and ((FromId = @fromId and ToId = @toId)
+                        or (FromId = @toId and ToId = @fromId)) 
+                    """,
+                    new { ids = NotToDelete,fromId,toId },
                     transaction);
             }
 
@@ -283,7 +296,7 @@ public class PlayerRepository : IPlayerRepository
     }
     public async Task<List<MessageData>> GetMessages(string player1Id, string player2Id)
     {        
-        using var conn = _db.CreateMySqlConnection();
+        await using var conn = _db.CreateMySqlConnection();
         var messageDatas = await conn.QueryAsync<MessageData>(
             """
             select
@@ -311,5 +324,77 @@ public class PlayerRepository : IPlayerRepository
             new {player1Id,player2Id }
             );
         return messageDatas.ToList();
+    }
+    public async Task<bool> IsCheaterByName(string playerName)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        var now = DateTime.UtcNow;
+        return await conn.ExecuteScalarAsync<bool>("""
+            select
+            exists  (
+            select 1 
+            from cheater
+            where Name = @playerName
+            and Until > @now
+            )
+            """,
+            new {playerName,now });
+    }
+    public async Task<bool> IsCheaterByIP(string ipAddress)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        var now = DateTime.UtcNow;
+        return await conn.ExecuteScalarAsync<bool>("""
+            select
+            exists (
+            select 1
+            from cheater
+            inner join players on cheater.ID = players.PlayerID
+            where players.IP = @ipAddress
+            and cheater.Until > @now
+            )
+            """,
+            new { ipAddress,now });
+    }
+    public async Task BanPlayer(string playerId,string playerName ,int time)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        var now = DateTime.UtcNow;
+        var until = time == -1
+            ? new DateTime(9999, 12, 31, 23, 59, 59, DateTimeKind.Utc)
+            : now.AddSeconds(time);
+        await conn.ExecuteAsync("""
+            insert
+            into cheater
+            (ID,Name,BanAt,Until)
+            value
+            (@playerId,@playerName,@now,@until)
+            """,
+            new {playerId,playerName,now,until});
+    }
+    public async Task RemoveOutTimeCheaters()
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        var now = DateTime.UtcNow;
+        await conn.ExecuteAsync(
+            """
+            delete
+            from cheater
+            where Until < @now
+            """,
+            new {now}
+            );
+    }
+    public async Task UnbanPlayer(string playerName)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        await conn.ExecuteAsync(
+            """
+            delete
+            from cheater
+            where Name = @playerName
+            """,
+            new {playerName}
+            );
     }
 }

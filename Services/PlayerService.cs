@@ -9,8 +9,8 @@ namespace PVZH_Server.Services;
 
 public interface IPlayerService
 {
-    Task<LoginMessage> Register(RegisterRequest request);
-    Task<LoginMessage> LoginByName(LoginRequest request);
+    Task<LoginMessage> Register(RegisterRequest request,string ipAddress);
+    Task<LoginMessage> LoginByName(LoginRequest request);  
     Task<ProfileMessage> GetPlayerAsync(string playerId);
     Task<FriendRMessage> SendFriendRequest(string playerId,FriendRequest request);
     Task<CheckFRMessages> CheckFriendRequest(string playerId);
@@ -55,6 +55,9 @@ public class PlayerService : IPlayerService
             return new LoginMessage() { Code = LoginCode.LoginPlayerNotFound, DisplayName = request.DisplayName, Token = null };
         if (player.Password != request.Password)
             return new LoginMessage() { Code = LoginCode.LoginPasswordIncorrect, DisplayName = request.DisplayName, Token = null };
+        bool isCheater = await _repository.IsCheaterByIP(player.IP);
+        if (isCheater)
+            return new LoginMessage() { Code = LoginCode.Cheater, DisplayName = request.DisplayName, Token = null };
         return new LoginMessage()
         {
             Code = LoginCode.Success,
@@ -62,13 +65,15 @@ public class PlayerService : IPlayerService
             Token = GenerateToken(request.DisplayName, player.PlayerID)
         };
     }
-    public async Task<LoginMessage> Register(RegisterRequest request)
+    public async Task<LoginMessage> Register(RegisterRequest request,string ipAddress)
     {
         if (await _repository.GetPlayerByNameAsync(request.DisplayName) != null) 
             return new LoginMessage() {DisplayName = null,Token = null,Code = LoginCode.RegisterNameExisted  };
-
+        bool isCheater = await _repository.IsCheaterByIP(ipAddress);
+        if (isCheater)
+            return new LoginMessage() { DisplayName = null, Token = null, Code = LoginCode.Cheater };
         var playerID = Guid.NewGuid().ToString();
-        await _repository.AddPlayer(request.DisplayName,request.Password,playerID);
+        await _repository.AddPlayer(request.DisplayName,request.Password,playerID,ipAddress);
         return new LoginMessage()
         {
             DisplayName = request.DisplayName,

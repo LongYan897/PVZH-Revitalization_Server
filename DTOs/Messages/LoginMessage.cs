@@ -14,5 +14,6 @@ public enum LoginCode
     LoginPlayerNotFound = 1,
     LoginPasswordIncorrect = 2,
     RegisterNameExisted = 3,
-    RegisterNameCannotBeWhiteSpace = 4
+    RegisterNameCannotBeWhiteSpace = 4,
+    Cheater = 5
 }
