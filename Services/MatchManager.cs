@@ -15,7 +15,6 @@ public class MatchManager : BackgroundService
         _logger = logger;
         _battleService = battleService;
     }
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("匹配系统启动");
@@ -31,11 +30,10 @@ public class MatchManager : BackgroundService
                 {
                     _logger.LogInformation($"发现比赛: {match.player1.Camp} {match.player1.DisplayName} vs {match.player2.Camp} {match.player2.DisplayName}");
                     var roomId = Guid.NewGuid().ToString();
-                    await _battleService.AddRoom(roomId, match.player1Id, match.player2Id, match.player1, match.player2);
-                    await _hubContext.Groups.AddToGroupAsync(match.player1.ConnectionId, roomId);
-                    await _hubContext.Groups.AddToGroupAsync(match.player2.ConnectionId, roomId);
-                    await _hubContext.Clients.User(match.player1Id).SendAsync("MatchFound", match.player2.DisplayName, roomId);
-                    await _hubContext.Clients.User(match.player2Id).SendAsync("MatchFound", match.player1.DisplayName, roomId);
+                    await _battleService.AddRoom(roomId,match.player1Id,match.player2Id,match.player1,match.player2);
+                    _logger.LogInformation($"建立房间：{roomId}");
+                    await _hubContext.Clients.User(match.player1Id).SendAsync("MatchFound", match.player2.DisplayName);
+                    await _hubContext.Clients.User(match.player2Id).SendAsync("MatchFound", match.player1.DisplayName);
                 }
                 await Task.Delay(1000, stoppingToken);
             }

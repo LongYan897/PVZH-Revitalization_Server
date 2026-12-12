@@ -31,17 +31,25 @@ public class GameController : ControllerBase
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] DTOs.RegisterRequest request)
     {
-        if (string.IsNullOrEmpty(request.DisplayName) || string.IsNullOrWhiteSpace(request.DisplayName) ||
-            string.IsNullOrWhiteSpace(request.Password) || string.IsNullOrEmpty(request.Password))
-            return Ok(
-                new LoginMessage() {
-                    Code = LoginCode.RegisterNameCannotBeWhiteSpace,
-                    DisplayName = request.DisplayName,
-                    Token = null
-                }
-            );
-        var ip = HttpContext.Connection.RemoteIpAddress;
-        return Ok(await _playerService.Register(request,ip?.MapToIPv4().ToString()??""));
+        try
+        {
+            if (string.IsNullOrEmpty(request.DisplayName) || string.IsNullOrWhiteSpace(request.DisplayName) ||
+                string.IsNullOrWhiteSpace(request.Password) || string.IsNullOrEmpty(request.Password))
+                return Ok(
+                    new LoginMessage()
+                    {
+                        Code = LoginCode.RegisterNameCannotBeWhiteSpace,
+                        DisplayName = request.DisplayName,
+                        Token = null
+                    }
+                );
+            var ip = HttpContext.Connection.RemoteIpAddress;
+            return Ok(await _playerService.Register(request, ip?.MapToIPv4().ToString() ?? ""));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Message = ex.Message });
+        }
     }
     /// <summary>
     /// 登录玩家

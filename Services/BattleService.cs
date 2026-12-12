@@ -23,13 +23,11 @@ public class BattleService : IBattleService
         });
         return Task.CompletedTask;
     }
-
     public Task<Room?> GetRoom(string playerId)
     {
         var room = _rooms.FirstOrDefault(r => r.player2.Id == playerId || r.player1.Id == playerId);
-        return Task.FromResult<Room?>(room??null);
+        return Task.FromResult(room??null);
     }
-
     public Task RemoveRoom(string roomId)
     {
         var room = _rooms.FirstOrDefault(r => r.Id == roomId);

@@ -4,6 +4,7 @@ using PVZH_Server.Models;
 using Dapper;
 using PVZH_Server.DTOs;
 using System.Text;
+using Org.BouncyCastle.Asn1.IsisMtt.X509;
 
 namespace PVZH_Server.Repositories;
 
@@ -29,6 +30,13 @@ public interface IPlayerRepository
     Task BanPlayer(string playerId, string playerName, int time);
     Task RemoveOutTimeCheaters();
     Task UnbanPlayer(string playerName);
+    Task<List<Deck>> GetDeckByPlayer(string playerId);
+    Task<Deck?> GetDeckById(long deckId);
+    Task<Deck?> GetDeckByPlayerAndNameAndHero(string playerId, string name, int hero);
+    Task<long> SaveDeck(string playerId,string name,string content,int hero);
+    Task UpdateDeck(long deckId, string name, string content);
+    Task DeleteDeck(long deckId);
+    Task SaveProfile(string playerId,SaveStack saveStack);
 }
 public class PlayerRepository : IPlayerRepository
 {
@@ -40,48 +48,28 @@ public class PlayerRepository : IPlayerRepository
     public async Task<Player?> GetPlayerByIdAsync(string playerId)
     {
         await using var conn = _db.CreateMySqlConnection();
-        await conn.OpenAsync();
-        string sql = "select * From players Where PlayerID = @Id";
-        await using var cmd = new MySqlCommand(sql,conn);
-        cmd.Parameters.AddWithValue("@Id",playerId);
-
-        await using var reader = await cmd.ExecuteReaderAsync();
-        if (await reader.ReadAsync())
-        {
-            var player = new Player()
-            {
-                DisplayName = reader.GetString("DisplayName"),
-                Password = reader.GetString("Password"),
-                PlayerID = reader.GetString("PlayerID"),
-                Diamond = reader.GetInt32("Diamond"),
-                IP = reader.GetString("IP")
-            };
-            return player;
-        }
-        return null;
+        return await conn.QueryFirstOrDefaultAsync<Player?>(
+            """
+            select
+                *
+            from players
+            where PlayerID = @playerId
+            """,
+            new {playerId }
+            );
     }
     public async Task<Player?> GetPlayerByNameAsync(string playerName)
     {
         await using var conn = _db.CreateMySqlConnection();
-        await conn.OpenAsync();
-        string sql = "select * From players Where DisplayName = @Name";
-        await using var cmd = new MySqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("@Name", playerName);
-
-        await using var reader = await cmd.ExecuteReaderAsync();
-        if (await reader.ReadAsync())
-        {
-            var player = new Player()
-            {
-                DisplayName = reader.GetString("DisplayName"),
-                Password = reader.GetString("Password"),
-                PlayerID = reader.GetString("PlayerID"),
-                Diamond = reader.GetInt32("Diamond"),
-                IP = reader.GetString("IP")
-            };
-            return player;
-        }
-        return null;
+        return await conn.QueryFirstOrDefaultAsync<Player?>(
+            """
+            select
+                *
+            from players
+            where DisplayName = @playerName
+            """,
+            new { playerName }
+            );
     }
     public async Task AddPlayer(string playerName,string password,string playerId,string ipAddress)
     {
@@ -395,6 +383,122 @@ public class PlayerRepository : IPlayerRepository
             where Name = @playerName
             """,
             new {playerName}
+            );
+    }
+    public async Task<List<Deck>> GetDeckByPlayer(string playerId)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        var decks = await conn.QueryAsync<Deck>(
+            """
+            select
+                Name,
+                ID,
+                Hero,
+                Content
+            from decks
+            where PlayerID = @playerId
+            """,
+            new {playerId}
+            );
+        return decks.ToList();
+    }
+    public async Task<Deck?> GetDeckById(long deckId)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        return await conn.QueryFirstOrDefaultAsync<Deck>(
+            """
+            select
+                Name,
+                ID,
+                Content,
+                Hero
+            from decks
+            where ID = @deckId
+            """
+            , new {deckId}
+            );
+    }
+    public async Task<long> SaveDeck(string playerId,string name,string content,int hero)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        return await conn.ExecuteScalarAsync<long>(
+            """
+            insert
+            into decks
+            (PlayerID,Name,Content,Hero)
+            value
+            (@playerId,@name,@content,@hero);
+            select last_insert_id()
+            """,
+            new {playerId,name,content,hero}
+            );
+    }
+    public async Task DeleteDeck(long deckId)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        await conn.ExecuteAsync(
+            """
+            delete
+            from decks
+            where ID = @deckId
+            """,
+            new {deckId}
+            );
+    }
+    public async Task SaveProfile(string playerId,SaveStack saveStack)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        var param = new DynamicParameters();
+        param.Add("@playerId",playerId);
+        param.AddDynamicParams(saveStack);
+        await conn.ExecuteAsync(
+            """
+            update players
+            set
+                Diamond = coalesce(
+                @diamond,Diamond
+                ),
+                Spark = coalesce(
+                @spark,Spark
+                ),
+                Ticket = coalesce(
+                @ticket,Ticket
+                )
+            where PlayerID = @playerId
+            """,
+            param
+            );
+    }
+    public async Task UpdateDeck(long deckId, string name, string content)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        await conn.ExecuteAsync(
+            """
+            update decks
+            set
+                Name = @name,
+                Content = @content
+            where ID = @deckId
+            """,
+            new {deckId,name,content}
+            );
+    }
+    public async Task<Deck?> GetDeckByPlayerAndNameAndHero(string playerId, string name, int hero)
+    {
+        await using var conn = _db.CreateMySqlConnection();
+        return await conn.QueryFirstOrDefaultAsync<Deck>(
+            """
+            select
+                Name,
+                ID,
+                Hero,
+                Content
+            from decks
+            where PlayerID = @playerId
+            and Name = @name
+            and Hero = @hero
+            """
+            , new { playerId,name,hero}
             );
     }
 }

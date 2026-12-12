@@ -174,7 +174,12 @@ public class GameHub : Hub
     /// <returns></returns>
     public async Task SubmitAction(ActionRequest request)
     {
-
+        var player = await _playerService.GetPlayerAsync(UserId);
+        if (player == null) return;
+        var room = await _battleService.GetRoom(UserId);
+        if (room == null) return;
+        Console.WriteLine($"玩家{UserName}操作：Action{request.Action},stack{request.Stack}");
+        await Clients.User(room.GetOpponent(UserId).Id).SendAsync("ReceiveAction", request.Action,request.Stack);
     }
     /// <summary>
     /// 玩家退出游戏时运行
@@ -196,5 +201,24 @@ public class GameHub : Hub
             }
         }
         await base.OnDisconnectedAsync(exception);
+    }
+    /// <summary>
+    /// <br>存储玩家基础信息<br/>
+    /// 添加新的自定义卡组
+    /// </summary>
+    /// <param name="request">请求体</param>
+    /// <returns></returns>
+    public async Task<SaveMessage> Save(SaveRequest request)
+    {
+        return await _playerService.Save(UserId,request);
+    }
+    /// <summary>
+    /// 删除卡组
+    /// </summary>
+    /// <param name="request">请求体</param>
+    /// <returns></returns>
+    public async Task<PlayerMessage> DeleteDeck(DeleteDeckRequest request) 
+    {
+        return await _playerService.DeleteDeck(UserId, request);
     }
 }

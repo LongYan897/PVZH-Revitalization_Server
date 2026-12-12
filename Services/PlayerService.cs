@@ -4,6 +4,7 @@ using PVZH_Server.Repositories;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using PVZH_Server.Models;
+using PVZH_Server.Data;
 
 namespace PVZH_Server.Services;
 
@@ -19,6 +20,8 @@ public interface IPlayerService
     Task<RankMessage> GetRank(string playerId, RankRequest request);
     Task<FriendMessage> SendMessage(string playerId, FriendMessageRequest request);
     Task<FMMessages> GetFMMessages(string playerId, GetFMRequest request);
+    Task<SaveMessage> Save(string playerId,SaveRequest request);
+    Task<PlayerMessage> DeleteDeck(string playerId,DeleteDeckRequest request);
 }
 public class PlayerService : IPlayerService
 {
@@ -221,5 +224,31 @@ public class PlayerService : IPlayerService
                 );
         }
         return new FMMessages() { Code = PlayerCode.Success, Messages = FMMs };
+    }
+    public async Task<SaveMessage> Save(string playerId, SaveRequest request)
+    {
+        var player = await _repository.GetPlayerByIdAsync(playerId);
+        if (player == null) return new SaveMessage { Deck = null, Code = PlayerCode.PlayerNotExisted };
+        if (request.SaveStack != null)
+            await _repository.SaveProfile(playerId,request.SaveStack);
+        if (request.Deck == null ||
+            !request.Deck.Content.IsJson())
+            return new SaveMessage() { Code = PlayerCode.Success, Deck = null };
+        Deck? deck = await _repository.GetDeckByPlayerAndNameAndHero(playerId, request.Deck?.Name??"", request.Deck?.Hero??0);
+        if (deck != null)
+        {
+            await _repository.UpdateDeck(deck.ID, request.Deck.Name, request.Deck.Content);
+            return new SaveMessage() { Code = PlayerCode.Success, Deck = deck };
+        }
+        long deckId = await _repository.SaveDeck(playerId,request.Deck?.Name??"",request.Deck?.Content??"",request.Deck?.Hero??0);
+        return new SaveMessage() { Code = PlayerCode.Success, Deck = new Deck() {
+            Name = request.Deck.Name, Content = request.Deck.Content, ID = deckId, Hero = request.Deck.Hero } };
+    }
+    public async Task<PlayerMessage> DeleteDeck(string playerId, DeleteDeckRequest request)
+    {
+        var player = await _repository.GetPlayerByIdAsync(playerId);
+        if (player == null) return new PlayerMessage { Code = PlayerCode.PlayerNotExisted };
+        await _repository.DeleteDeck(request.DeckId);
+        return new PlayerMessage { Code = PlayerCode.Success };
     }
 }

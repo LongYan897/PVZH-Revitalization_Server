@@ -6,4 +6,6 @@ public class Player
     public required string Password;
     public required int Diamond;
     public required string IP;
+    public required string Spark;
+    public required string Ticket;
 }
